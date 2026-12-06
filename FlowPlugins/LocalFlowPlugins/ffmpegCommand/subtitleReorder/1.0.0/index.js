@@ -240,6 +240,34 @@ var plugin = function (args) {
     var firstDefaultIndex = hasExistingDefault
         ? sortable.findIndex(function (item) { return item.commentary === 0; })
         : -1;
+    // Explicit flags = remux: Execute treats any outputArgs as work. Skip when order and flags
+    // already fit, unless "no default" needs pinning: plain remux of 2+ subtitles with none
+    // default lets ffmpeg mark first one (no auto-default with one subtitle or a default present).
+    var currentFlags = function (item) {
+        var parsed = parseDisposition(item.stream.outputArgs || []);
+        var disposition = item.stream.disposition || {};
+        return {
+            isDefault: parsed.default !== null ? parsed.default === true : disposition.default === 1,
+            isForced: parsed.forced !== null ? parsed.forced === true : disposition.forced === 1,
+        };
+    };
+    var realChange = sortable.some(function (item, idx) {
+        var flags = currentFlags(item);
+        return idx !== item.originalIndex
+            || flags.isDefault !== (idx === firstDefaultIndex)
+            || flags.isForced !== (item.forced === 1);
+    });
+    var kept = sortable.filter(function (item) { return !item.stream.removed; });
+    var autoDefaultRisk = kept.length >= 2 && !kept.some(function (item) { return currentFlags(item).isDefault; });
+    if (!realChange && !autoDefaultRisk) {
+        args.jobLog("Subtitle order and flags already match; no remapping needed.");
+        console.log("subtitleReorder: no-change (order and flags already correct)");
+        return {
+            outputFileObj: args.inputFileObj,
+            outputNumber: 1,
+            variables: args.variables,
+        };
+    }
     var changed = false;
     sortable.forEach(function (item, idx) {
         var makeDefault = idx === firstDefaultIndex;

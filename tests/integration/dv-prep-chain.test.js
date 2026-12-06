@@ -81,12 +81,39 @@ test("Reorder Streams node: no channel sort, Reorder Audio's order survives", as
   assert.deepEqual(r.after, ["v:h264", "a:ac3:eng:2:a1*", "a:dts:eng:6:a0", "s:subrip:eng:s0*"]);
 });
 
-test("nothing to change: file untouched", { todo: "subtitleReorder forces remux of clean file" }, async () => {
+test("nothing to change: file untouched", async () => {
   const r = await run("already-clean", {
     audio: [{ codec: "eac3", ch: 6, lang: "eng", default: true }],
     subs: [{ codec: "subrip", lang: "eng", default: true }],
   });
   assert.equal(r.output, r.input);
+});
+
+test("nothing to change, several subtitles with a default: file untouched", async () => {
+  const r = await run("already-clean-multi", {
+    audio: [{ codec: "eac3", ch: 6, lang: "eng", default: true }],
+    subs: [{ codec: "subrip", lang: "eng", default: true }, { codec: "subrip", lang: "jpn" }],
+  });
+  assert.equal(r.output, r.input);
+});
+
+test("single subtitle without default flag: file untouched", async () => {
+  const r = await run("already-clean-no-default", {
+    audio: [{ codec: "eac3", ch: 6, lang: "eng", default: true }],
+    subs: [{ codec: "subrip", lang: "eng" }],
+  });
+  assert.equal(r.output, r.input);
+});
+
+// ffmpeg marks first subtitle default on plain remux of 2+ subtitles with none default.
+// Reorder Subtitles pins flags there, at the price of a remux.
+test("several subtitles, none default: remuxed, still none default", async () => {
+  const r = await run("no-default-multi", {
+    audio: [{ codec: "eac3", ch: 6, lang: "eng", default: true }],
+    subs: [{ codec: "subrip", lang: "eng" }, { codec: "subrip", lang: "jpn" }],
+  });
+  assert.notEqual(r.output, r.input);
+  assert.deepEqual(r.after, ["v:h264", "a:eac3:eng:6:a0*", "s:subrip:eng:s0", "s:subrip:jpn:s1"]);
 });
 
 test("only unwanted languages present: audio never emptied", async () => {
