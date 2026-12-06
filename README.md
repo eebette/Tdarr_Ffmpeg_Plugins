@@ -60,7 +60,7 @@ stream-copy it as an attachment.
 - `subtitleLanguageFilter/Filter Subtitles by Language`: Removes subtitle streams not matching a user-provided comma-separated language list, reading language from metadata or stream outputs.
 - `subtitleDeduplicate/Deduplicate Subtitles`: Removes duplicate subtitle streams based on language, codec type, and title/handler_name combination. Prefers streams with default disposition, otherwise keeps first occurrence. For MP4 containers, normalizes empty/null/"SubtitleHandler" handler names as equivalent.
 - `subtitleConvertToMovText/Subtitles: Convert to mov_text (MP4)`: Converts mapped text subtitles (e.g., SRT/ASS) to mov_text/tx3g so MP4 muxing succeeds and drops image-based subtitles MP4 cannot store.
-- `subtitleReorder/Reorder Subtitles`: Reorders subtitle streams by codec and/or language preference (dropdown precedence), keeps the first non-commentary as default, and preserves forced flags.
+- `subtitleReorder/Reorder Subtitles`: Reorders subtitle streams by codec and/or language preference (dropdown precedence), keeps the first non-commentary as default, and preserves forced flags. Requests no remux when order and flags already fit; exception: two or more subtitles with none default, where flags are written explicitly so ffmpeg does not mark the first one default.
 
 ### Recommended subtitle flow
 `Subtitles: Extract/OCR to SRT` → `Subtitles: Fix English OCR` → `Filter Subtitles by Language` (optional) → `Deduplicate Subtitles` (optional) → `Reorder Subtitles` (optional) → `ffmpegCommand/Execute`.
