@@ -28,7 +28,29 @@ test("no audio, no HD audio, or fallback present: nothing to do", async () => {
   assert.equal(await audioPlan(layout(V())), null);
   assert.equal(await audioPlan(layout(V(), A("eac3", { lang: "eng" }))), null);
   assert.equal(await audioPlan(layout(V(), A("truehd", { lang: "eng" }), A("ac3", { lang: "eng" }))), null);
-  assert.equal(await audioPlan(layout(V(), A("dts", { lang: "eng" }), A("aac", { lang: "eng", ch: 2 }))), null);
+  assert.equal(await audioPlan(layout(V(), A("dts", { lang: "eng", ch: 2 }), A("aac", { lang: "eng", ch: 2 }))), null);
+});
+
+test("fallback must carry HD track's channels, capped at 5.1", async () => {
+  // DTS 5.1 + FLAC 2.0 + commentary, no titles: stereo is no fallback for surround
+  assert.deepEqual(
+    await audioPlan(layout(V(), A("dts", { lang: "eng" }), A("flac", { lang: "eng", ch: 2 }), A("ac3", { lang: "eng", ch: 2, comment: true }))),
+    ["1:eac3:640k", "1:copy", "2:copy", "3:copy"],
+  );
+  assert.deepEqual(
+    await audioPlan(layout(V(), A("dts", { lang: "eng" }), A("aac", { lang: "eng", ch: 2 }))),
+    ["1:eac3:640k", "1:copy", "2:copy"],
+  );
+  assert.deepEqual(
+    await audioPlan(layout(V(), A("dts", { lang: "eng", ch: 2 }), A("ac3", { lang: "eng", ch: 1 }))),
+    ["1:eac3:320k", "1:copy", "2:copy"],
+  );
+  // 5.1 serves 7.1
+  assert.equal(await audioPlan(layout(V(), A("truehd", { lang: "eng", ch: 8 }), A("ac3", { lang: "eng" }))), null);
+  assert.deepEqual(
+    await audioPlan(layout(V(), A("truehd", { lang: "eng", ch: 8 }), A("ac3", { lang: "eng", ch: 2 }))),
+    ["1:eac3:896k", "1:copy", "2:copy"],
+  );
 });
 
 test("bitrate follows channel count", async () => {

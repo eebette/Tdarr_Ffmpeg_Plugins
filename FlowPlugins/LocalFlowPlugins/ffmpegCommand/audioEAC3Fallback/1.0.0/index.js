@@ -125,13 +125,17 @@ var streamsLikelyMatch = function (hdStream, candidate) {
     if (hdLang && candLang && hdLang !== candLang) {
         return false;
     }
+    // Fallback must carry HD track's channels, capped at 5.1: stereo never stands in for surround.
+    // Title match alone used to decide this (untitled DTS 5.1 + FLAC 2.0 = "fallback present").
+    if (hdStream.channels && candidate.channels && candidate.channels < Math.min(hdStream.channels, 6)) {
+        return false;
+    }
     if (!compat) {
-        // Allow fallback streams with same OR fewer channels (downmixing is expected)
+        // More channels than HD track = different mix, not its fallback
         if (hdStream.channels && candidate.channels && candidate.channels > hdStream.channels) {
             return false;
         }
-        // Don't enforce strict channel_layout matching - fallbacks are often downmixed
-        // If both layouts exist and are different, only reject if channels are identical
+        // 5.1 fallback for 7.1 track has other layout by nature: compare layouts only at equal channels
         // (same channel count with different layout suggests they're different tracks)
         var hdLayout = normalize(hdStream.channel_layout || "");
         var candLayout = normalize(candidate.channel_layout || "");
