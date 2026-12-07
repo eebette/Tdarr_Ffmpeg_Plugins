@@ -13,8 +13,9 @@ const STEPS = [
 ];
 
 // :return: null when plugin leaves file alone, else audio outputs as "<input idx>:<codec>[:<bitrate>][*]" (* = default)
-const audioPlan = async (probe) => {
-  const result = await runChain(STEPS, fileObjFromProbe(probe), { execute: "fake" });
+const audioPlan = async (probe, inputs) => {
+  const steps = STEPS.map((s) => (s.pluginName === "audioEAC3Fallback" && inputs ? { ...s, inputs } : s));
+  const result = await runChain(steps, fileObjFromProbe(probe), { execute: "fake" });
   assertNoError(result);
   if (result.commands.length === 0) return null;
   const argv = result.commands[0];
@@ -71,6 +72,50 @@ test("commentary track is not a fallback", async () => {
   assert.deepEqual(
     await audioPlan(layout(V(), A("truehd", { lang: "eng" }), A("ac3", { lang: "eng", ch: 2, title: "Director Commentary" }))),
     ["1:eac3:640k", "1:copy", "2:copy"],
+  );
+});
+
+test("track titles do not decide the match", async () => {
+  assert.equal(
+    await audioPlan(layout(V(), A("flac", { lang: "jpn", ch: 2, title: "FLAC 2.0" }), A("truehd", { lang: "eng", title: "TrueHD 5.1" }), A("ac3", { lang: "eng", title: "AC-3 5.1" }))),
+    null,
+  );
+  assert.equal(
+    await audioPlan(layout(V(), A("truehd", { lang: "eng", title: "TrueHD / 5.1 / 1571 kbps" }), A("ac3", { lang: "eng", title: "DD / 5.1 / 448 kbps" }))),
+    null,
+  );
+});
+
+test("commentary ignored by default: never converted, never a fallback", async () => {
+  const main = [A("truehd", { lang: "eng", title: "Surround 5.1" }), A("ac3", { lang: "eng", title: "Surround 5.1" })];
+  assert.equal(await audioPlan(layout(V(), ...main, A("truehd", { lang: "eng", ch: 2, title: "Cast Commentary Stereo" }))), null);
+  assert.equal(await audioPlan(layout(V(), ...main, A("dts", { lang: "eng", ch: 2, comment: true }))), null);
+  assert.deepEqual(
+    await audioPlan(layout(V(), A("dts", { lang: "eng", ch: 2 }), A("ac3", { lang: "eng", ch: 2, title: "Audio Description" }))),
+    ["1:eac3:320k", "1:copy", "2:copy"],
+  );
+  // "Director's Cut" names a main track
+  assert.deepEqual(
+    await audioPlan(layout(V(), A("truehd", { lang: "eng", title: "Director's Cut 5.1" }))),
+    ["1:eac3:640k", "1:copy"],
+  );
+});
+
+test("Include Commentary Tracks: commentary HD track pairs with commentary fallback only", async () => {
+  const on = { includeCommentary: "true" };
+  const main = [A("truehd", { lang: "eng", title: "Surround 5.1" }), A("ac3", { lang: "eng", title: "Surround 5.1" })];
+  assert.equal(
+    await audioPlan(layout(V(), ...main, A("truehd", { lang: "eng", ch: 2, title: "Cast Commentary Stereo" }), A("ac3", { lang: "eng", ch: 2, title: "Cast Commentary Stereo" })), on),
+    null,
+  );
+  assert.deepEqual(
+    await audioPlan(layout(V(), ...main, A("truehd", { lang: "eng", ch: 2, title: "Cast Commentary Stereo" })), on),
+    ["3:eac3:320k", "1:copy", "2:copy", "3:copy"],
+  );
+  // main track never falls back on commentary
+  assert.deepEqual(
+    await audioPlan(layout(V(), A("dts", { lang: "eng", ch: 2 }), A("ac3", { lang: "eng", ch: 2, title: "Commentary" })), on),
+    ["1:eac3:320k", "1:copy", "2:copy"],
   );
 });
 

@@ -45,7 +45,7 @@ stream-copy it as an attachment.
 - `ffmpegCommand/Execute`: Runs FFmpeg with arguments built earlier in the flow. Respects per-stream input/output args, mapping, and container settings, and short-circuits when no processing is required.
 
 ### Audio
-- `audioEAC3Fallback/Audio: Ensure EAC3 Fallback`: Creates an EAC3 copy for TrueHD/DTS audio when missing, skips if a matching AAC/AC3/EAC3/FLAC track is already present. A fallback only counts when it has at least the HD track's channels, capped at 5.1 (stereo never covers surround; 5.1 covers 7.1). Existing audio tracks never move. `EAC3 Placement` sets where the new EAC3 goes: `First audio track` (default), `Before HD track`, `After HD track`, `Last audio track`.
+- `audioEAC3Fallback/Audio: Ensure EAC3 Fallback`: Creates an EAC3 copy for TrueHD/DTS audio when missing, skips if a matching AAC/AC3/EAC3/FLAC track is already present. A fallback is a track in the same language with at least the HD track's channels, capped at 5.1 (stereo never covers surround; 5.1 covers 7.1). Track titles are not compared. Commentary and audio description tracks (disposition flag, or title containing commentary/narration/descriptive/audio description) are ignored unless `Include Commentary Tracks` is on; then an HD commentary track gets EAC3 too, unless a commentary fallback exists. Existing audio tracks never move. `EAC3 Placement` sets where the new EAC3 goes: `First audio track` (default), `Before HD track`, `After HD track`, `Last audio track`.
 - `audioReorder/Reorder Audio Streams`: Reorders audio by codec and/or language preference (dropdown precedence), sets the first non-commentary track as default, and preserves other streams.
 
 ### Video
