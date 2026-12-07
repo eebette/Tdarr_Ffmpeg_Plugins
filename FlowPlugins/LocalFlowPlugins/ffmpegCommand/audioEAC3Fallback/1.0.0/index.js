@@ -1,7 +1,9 @@
 "use strict";
 var path = require("path");
 var flowUtils = require("../../../../FlowHelpers/1.0.0/interfaces/flowUtils");
-var commentaryRegex = /commentary|narration|descriptive|director|producer|writer/i;
+// Side tracks: commentary, audio description. Title is only signal next to disposition flags.
+// No bare "director"/"producer"/"writer": "Director's Cut 5.1" is a main track.
+var commentaryRegex = /commentary|narration|descriptive|audio description/i;
 var codecTypeSelector = {
     video: "v",
     audio: "a",
@@ -41,6 +43,17 @@ var details = function () { return ({
             tooltip: "Where new EAC3 track goes. Existing audio tracks never move. "
                 + "First/Last audio track: ahead of / behind all audio. "
                 + "Before/After HD track: next to track it was made from.",
+        },
+        {
+            label: "Include Commentary Tracks",
+            name: "includeCommentary",
+            type: "boolean",
+            defaultValue: "false",
+            inputUI: {
+                type: "switch",
+            },
+            tooltip: "Off: commentary and audio description tracks are ignored, never converted, never a fallback. "
+                + "On: HD commentary track gets EAC3 too, unless a commentary fallback exists.",
         },
     ],
     outputs: [
@@ -95,17 +108,10 @@ var getTitleText = function (stream) {
         || tags.language
         || "").toString();
 };
-var scrubTitle = function (title) {
-    return title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .replace(/\b(truehd|dts[-\s]?hd|dts|ac3|eac3|atmos|surround|stereo|mono|5\.1|7\.1)\b/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-};
 var isCommentary = function (stream) {
     var disposition = stream.disposition || {};
-    if (disposition.comment === 1 || disposition.comment === "1") {
+    if (disposition.comment === 1 || disposition.comment === "1"
+        || disposition.visual_impaired === 1 || disposition.visual_impaired === "1") {
         return true;
     }
     var title = getTitleText(stream);
@@ -116,7 +122,8 @@ var isCompatibilityTrack = function (stream) {
     return /\bcompat(ibility|ible)?\b/.test(title);
 };
 var streamsLikelyMatch = function (hdStream, candidate) {
-    if (isCommentary(candidate)) {
+    // Commentary pairs with commentary only
+    if (isCommentary(candidate) !== isCommentary(hdStream)) {
         return false;
     }
     var compat = isCompatibilityTrack(candidate);
@@ -143,11 +150,7 @@ var streamsLikelyMatch = function (hdStream, candidate) {
             return false;
         }
     }
-    var hdTitle = scrubTitle(getTitleText(hdStream));
-    var candTitle = scrubTitle(getTitleText(candidate));
-    if (hdTitle && candTitle) {
-        return hdTitle === candTitle;
-    }
+    // Titles not compared: they name codec or bitrate ("TrueHD 5.1" vs "AC-3 5.1"), not the mix
     return true;
 };
 // Absolute input index: exact for every stream type, nothing to recount downstream.
@@ -264,10 +267,17 @@ var plugin = function (args) {
         };
     }
 
+    // inputs: array of {name, value} or plain object, depending on caller
+    var readInput = function (name) {
+        var entry = (Array.isArray(inputs) ? inputs : []).find(function (i) { return i.name === name; });
+        return entry ? entry.value : inputs[name];
+    };
+    var includeCommentary = String(readInput("includeCommentary")) === "true";
+
     // Identify HD audio streams - use original metadata for codec detection
     var hdStreams = audioStreams.filter(function (stream) {
         var meta = metaByIndex.get(stream.index) || stream;
-        return isHdAudio(meta);
+        return isHdAudio(meta) && (includeCommentary || !isCommentary(meta));
     });
 
     var fallbackStreams = audioStreams.filter(function (stream) {
@@ -328,8 +338,7 @@ var plugin = function (args) {
     });
 
     // Build audio plan based on HD streams and needed conversions
-    var placementInput = (Array.isArray(inputs) ? inputs : []).find(function (i) { return i.name === "EAC3 Placement"; });
-    var placementValue = normalize((placementInput && placementInput.value) || inputs["EAC3 Placement"]);
+    var placementValue = normalize(readInput("EAC3 Placement"));
     // Unknown value = default
     var placement = { beforehdtrack: "before", afterhdtrack: "after", lastaudiotrack: "last" }[placementValue] || "first";
     var audioPlan = buildAudioPlan(audioStreams, conversions, placement);
