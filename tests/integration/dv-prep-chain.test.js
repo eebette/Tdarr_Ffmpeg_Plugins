@@ -44,8 +44,8 @@ test("languages filtered, tracks reordered, cover dropped", async () => {
   });
   assert.deepEqual(r.after, [
     "v:h264",
-    // Reorder Audio default: codec order first (eac3,ac3,aac,truehd,dts), then language.
-    // First track takes default flag; commentary last.
+    // Reorder Audio: source default is TrueHD jpn, next jpn track (EAC3) stands in for it.
+    // Rest by codec order (eac3,ac3,aac,truehd,dts), then language; commentary last.
     "a:eac3:jpn:6:a4*", "a:ac3:eng:6:a0", "a:truehd:jpn:6:a1", "a:aac:eng:2:a3",
     // subtitle order: codec first (srt before ass), then language
     "s:subrip:eng:s3*!", "s:subrip:jpn:s2", "s:ass:eng:s0", "s:ass:jpn:s4",
@@ -69,16 +69,27 @@ test("same codec: original language first, lossless after lossy", async () => {
 // Known gap: Reorder Subtitles re-asserts "-disposition:s:0 default" on a track that is
 // already default, so Execute remuxes a file that needs nothing. Costs time, not content.
 // The community "Reorder Streams" node sits after Reorder Audio. Its default channel sort
-// (7.1,5.1,2,1) would undo Reorder Audio's codec order, and blank "channels" falls back to
+// (7.1,5.1,2,1) would undo Reorder Audio's order, and blank "channels" falls back to
 // that default (loadDefaultValues). Flows set processOrder "codecs,languages,streamTypes" on
-// the node to drop the channel step. Pinned on a layout seen live: stereo AC3 goes ahead of
-// 5.1 DTS (codec order) and takes default; node must not move 5.1 back to front.
+// the node to drop the channel step. Pinned: default stereo track goes ahead of 5.1
+// (source default first); node must not move 5.1 back to front. Seen live with 7.1 TrueHD
+// behind its 5.1 AC3 companion; test media cannot carry 7.1.
 test("Reorder Streams node: no channel sort, Reorder Audio's order survives", async () => {
-  const r = await run("channels-vs-codec", {
+  const r = await run("channels-vs-default", {
+    audio: [{ codec: "ac3", ch: 6, lang: "eng" }, { codec: "ac3", ch: 2, lang: "eng", default: true }],
+    subs: [{ codec: "subrip", lang: "eng", default: true }],
+  });
+  assert.deepEqual(r.after, ["v:h264", "a:ac3:eng:2:a1*", "a:ac3:eng:6:a0", "s:subrip:eng:s0*"]);
+});
+
+// Source default beats codec order: stereo AC3 is no stand-in for default 5.1 DTS.
+// Before 2026-12-23 codec order put the stereo track first and made it default.
+test("default 5.1 DTS stays ahead of stereo AC3: file untouched", async () => {
+  const r = await run("default-vs-codec", {
     audio: [{ codec: "dts", ch: 6, lang: "eng", default: true }, { codec: "ac3", ch: 2, lang: "eng" }],
     subs: [{ codec: "subrip", lang: "eng", default: true }],
   });
-  assert.deepEqual(r.after, ["v:h264", "a:ac3:eng:2:a1*", "a:dts:eng:6:a0", "s:subrip:eng:s0*"]);
+  assert.equal(r.output, r.input);
 });
 
 test("nothing to change: file untouched", async () => {
