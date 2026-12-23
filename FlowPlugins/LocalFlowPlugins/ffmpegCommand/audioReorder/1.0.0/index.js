@@ -1,6 +1,9 @@
 "use strict";
 var flowUtils = require("../../../../FlowHelpers/1.0.0/interfaces/flowUtils");
 var commentaryRegex = /commentary|narration|descriptive|director|producer|writer/i;
+// Codecs MP4 build converts, and codecs that can stand in for them as they are.
+var hdCodecs = ["truehd", "dts"];
+var companionCodecs = ["eac3", "ac3", "aac"];
 var codecTypeSelector = {
     video: "v",
     audio: "a",
@@ -117,7 +120,7 @@ var updateDisposition = function (outputArgs, makeDefault) {
 };
 var details = function () { return ({
     name: "Reorder Audio Streams",
-    description: "Reorders audio streams by codec and language preference and sets a non-commentary stream as default.",
+    description: "Puts the source's default audio stream first (for a TrueHD/DTS default: the compatible track that follows it, if any), orders the rest by codec and language preference and sets the first non-commentary stream as default.",
     style: {
         borderColor: "purple",
     },
@@ -222,6 +225,7 @@ var plugin = function (args) {
             commentary: commentary ? 1 : 0,
             channels: channels,
             bitrate: bitrate,
+            isDefault: !!(meta.disposition && meta.disposition.default === 1),
             originalIndex: idx,
         };
     });
@@ -248,6 +252,22 @@ var plugin = function (args) {
     var commentaryGroup = sortable.filter(function (item) { return item.commentary === 1; });
     nonCommentary.sort(sortWithinGroup);
     commentaryGroup.sort(sortWithinGroup);
+    // Source default first: release group's pick beats codec, channels, bitrate.
+    // None flagged = first track. TrueHD/DTS default: next track in same language,
+    // if compatible codec with min(channels, 6) or more = same mix, studio encode.
+    // That one goes first instead of our conversion.
+    var bySource = nonCommentary.slice().sort(function (a, b) { return a.originalIndex - b.originalIndex; });
+    var first = bySource.find(function (item) { return item.isDefault; }) || bySource[0];
+    if (first && hdCodecs.indexOf(first.codec) !== -1) {
+        var next = bySource.find(function (item) { return item.originalIndex > first.originalIndex && item.lang === first.lang; });
+        if (next && companionCodecs.indexOf(next.codec) !== -1 && next.channels >= Math.min(first.channels, 6)) {
+            first = next;
+        }
+    }
+    if (first) {
+        nonCommentary.splice(nonCommentary.indexOf(first), 1);
+        nonCommentary.unshift(first);
+    }
     sortable = nonCommentary.concat(commentaryGroup);
     // If ordering already matches and default disposition is already on the target stream, skip changes.
     var targetDefaultIndex = sortable.findIndex(function (item) { return item.commentary === 0; });
